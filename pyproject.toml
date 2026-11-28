@@ -11,6 +11,8 @@ requires-python = ">=3.7"
 dependencies = [
     "paho-mqtt>=1.6",
     "PyYAML>=5.4",
+    # paho-mqtt 2.x imports it on Python 3.7 without declaring it
+    "typing_extensions; python_version < \"3.8\"",
 ]
 dynamic = ["version"]
 
