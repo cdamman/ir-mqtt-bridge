@@ -32,6 +32,7 @@ cd ~
 git clone https://github.com/cdamman/ir-mqtt-bridge
 cd ir-mqtt-bridge
 python3 -m venv venv
+venv/bin/pip install -U pip       # old pip cannot install pyproject-only projects in editable mode
 venv/bin/pip install -e .
 cp config.example.yaml config.yaml    # not tracked by git
 chmod 600 config.yaml
