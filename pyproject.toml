@@ -1,13 +1,13 @@
 [build-system]
-requires = ["setuptools>=77"]
+requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "ir-mqtt-bridge"
 description = "MQTT to IR bridge exposing ir-ctl captures to Home Assistant"
 readme = "README.md"
-license = "MIT"
-requires-python = ">=3.9"
+license = {text = "MIT"}
+requires-python = ">=3.7"
 dependencies = [
     "paho-mqtt>=1.6",
     "PyYAML>=5.4",

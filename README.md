@@ -23,7 +23,8 @@ transmit (a receiver is reported as an error).
 
 ## Installation (MATRIX Pi)
 
-Everything runs as the `pi` user from a clone in `/home/pi/ir-mqtt-bridge`.
+Requires Python 3.7 or later. Everything runs as the `pi` user from a clone
+in `/home/pi/ir-mqtt-bridge`.
 The IR codes are used directly from the repository's `codes/` directory.
 
 ```sh
