@@ -1,0 +1,20 @@
+[Unit]
+Description=MQTT to IR bridge for Home Assistant
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=pi
+Group=pi
+WorkingDirectory=/home/pi/ir-mqtt-bridge
+ExecStart=/home/pi/ir-mqtt-bridge/venv/bin/ir-mqtt-bridge -c /home/pi/ir-mqtt-bridge/config.yaml
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+

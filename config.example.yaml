@@ -1,0 +1,39 @@
+mqtt:
+  host: 192.168.1.10          # Home Assistant Pi (Mosquitto)
+  port: 1883
+  username: ir-bridge
+  password: change-me
+  base_topic: ir-mqtt-bridge
+  discovery_prefix: homeassistant
+
+name: IR MQTT Bridge          # HA device of the bridge (parent of all devices)
+transmitter: /dev/lirc0       # transmitter (GPIO 13), not the receiver
+sender: lirc                  # lirc (direct write) or ir-ctl
+
+devices:
+  denon_pma600ne:
+    name: Denon PMA-600NE
+    manufacturer: Denon
+    model: PMA-600NE
+    codes_dir: codes/denon_pma600ne   # relative to this file: power, vol_up, vol_down, mute, cd, bt
+    # carrier: 38000                  # Hz, default 38000
+    # frame_gap: 45000                # min. gap between frames in µs (timeout lines)
+    commands:
+      vol_up: Volume +
+      vol_down: Volume −
+      mute: Mute
+      cd:
+        name: CD input
+        icon: mdi:disc-player
+      bt:
+        name: Bluetooth input
+        icon: mdi:bluetooth
+
+  bose:
+    name: Bose
+    manufacturer: Bose
+    codes_dir: codes/bose             # power, vol_up, vol_down (NEC)
+    commands:
+      vol_up: Volume +
+      vol_down: Volume −
+
