@@ -161,3 +161,18 @@ def test_sequence_errors(tmp_path, yaml, match):
     with pytest.raises(config.ConfigError, match=match):
         _with_sequences(tmp_path, yaml)
 
+
+def test_bt_action_names_overridable(tmp_path):
+    path = _write(tmp_path, 'bluetooth: {mac: "00:19:01:CD:4C:44"}\n'
+                  "commands:\n  power_on: Allumer\n"
+                  "  power_off: {name: Eteindre, icon: mdi:power-standby}\n")
+    ents = {e.id: e for e in actions.entities(config.load(path).devices["denon"])}
+    assert ents["power_on"] == actions.Entity("power_on", "Allumer", "mdi:power-on")
+    assert ents["power_off"] == actions.Entity("power_off", "Eteindre", "mdi:power-standby")
+
+
+def test_bt_action_override_without_bluetooth(tmp_path):
+    path = _write(tmp_path, "commands: {power_on: Allumer}\n")
+    with pytest.raises(config.ConfigError, match="no file"):
+        config.load(path)
+

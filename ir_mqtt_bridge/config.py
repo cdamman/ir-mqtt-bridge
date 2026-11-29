@@ -17,8 +17,13 @@ log = logging.getLogger(__name__)
 
 ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
-# Command ids reserved for the Bluetooth power actions.
-BT_ACTION_IDS = ("power_on", "power_off")
+# Bluetooth power actions: id -> default (name, icon). The name and icon can
+# be overridden under ``commands`` like those of IR codes.
+BT_ACTIONS = {
+    "power_on": ("Power on", "mdi:power-on"),
+    "power_off": ("Power off", "mdi:power-off"),
+}
+BT_ACTION_IDS = tuple(BT_ACTIONS)
 
 # Default icons for common command ids.
 DEFAULT_ICONS = {
@@ -86,6 +91,8 @@ class Device:
     commands: dict[str, Command] = field(default_factory=dict)
     bluetooth: BluetoothConfig | None = None
     sequences: dict[str, Sequence] = field(default_factory=dict)
+    # Bluetooth action id -> (name, icon), set when bluetooth is configured.
+    bt_actions: dict[str, tuple] = field(default_factory=dict)
 
     def carrier_for(self, command: Command) -> int:
         return command.code.carrier or self.carrier
@@ -110,6 +117,11 @@ def _check_id(kind: str, value: str) -> str:
     return value
 
 
+def _override(overrides: dict, cmd_id: str) -> dict:
+    opts = overrides.get(cmd_id) or {}
+    return {"name": opts} if isinstance(opts, str) else opts
+
+
 def _load_device(dev_id: str, raw: dict, base_dir: Path) -> Device:
     if not isinstance(raw, dict):
         raise ConfigError(f"device '{dev_id}': expected a mapping")
@@ -132,18 +144,17 @@ def _load_device(dev_id: str, raw: dict, base_dir: Path) -> Device:
     if not isinstance(overrides, dict):
         raise ConfigError(f"device '{dev_id}': 'commands' must be a mapping")
 
+    has_bt = raw.get("bluetooth") is not None
     files = {p.stem: p for p in sorted(codes_dir.glob("*.txt"))}
     for cmd_id in overrides:
-        if cmd_id not in files:
+        if cmd_id not in files and not (has_bt and cmd_id in BT_ACTIONS):
             raise ConfigError(
                 f"device '{dev_id}': command '{cmd_id}' has no file {codes_dir / (cmd_id + '.txt')}"
             )
 
     for cmd_id, path in files.items():
         _check_id(f"command ({path})", cmd_id)
-        opts = overrides.get(cmd_id) or {}
-        if isinstance(opts, str):
-            opts = {"name": opts}
+        opts = _override(overrides, cmd_id)
         try:
             code = ircode.load(path, frame_gap=frame_gap)
         except ircode.IRCodeError as e:
@@ -159,8 +170,12 @@ def _load_device(dev_id: str, raw: dict, base_dir: Path) -> Device:
     if not device.commands:
         log.warning("device '%s': no .txt code in %s", dev_id, codes_dir)
 
-    if raw.get("bluetooth") is not None:
+    if has_bt:
         device.bluetooth = _load_bluetooth(dev_id, raw["bluetooth"], device)
+        for action_id, (name, icon) in BT_ACTIONS.items():
+            opts = _override(overrides, action_id)
+            device.bt_actions[action_id] = (str(opts.get("name", name)),
+                                            opts.get("icon", icon))
 
     sequences = raw.get("sequences") or {}
     if not isinstance(sequences, dict):

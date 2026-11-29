@@ -35,6 +35,10 @@ devices:
       vol_up: Volume +
       vol_down: Volume −
       mute: Mute
+      # power_on: Allumer             # bluetooth actions can be renamed too
+      # power_off:
+      #   name: Éteindre
+      #   icon: mdi:power-standby
       cd:
         name: CD input
         icon: mdi:disc-player

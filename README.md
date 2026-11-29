@@ -153,6 +153,16 @@ devices:
       power_command: power       # default power
 ```
 
+Their name and icon can be changed under `commands`, like IR codes:
+
+```yaml
+    commands:
+      power_on: Allumer
+      power_off:
+        name: Éteindre
+        icon: mdi:power-standby
+```
+
 Each action blocks the queue for `power_on_delay` seconds: commands pressed
 meanwhile (e.g. an input right after power on) are sent once the appliance
 is ready. If the Bluetooth connection fails (for instance because a phone is

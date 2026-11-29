@@ -7,17 +7,10 @@ import time
 from typing import Callable, List, NamedTuple, Optional
 
 from .bluetooth import Bluetooth
-from .config import BT_ACTION_IDS, Device
+from .config import BT_ACTIONS, Device
 from .transmitter import INTER_SEND_DELAY, Transmitter
 
 log = logging.getLogger(__name__)
-
-# Actions added when a device has a ``bluetooth`` section.
-BT_ACTIONS = {
-    "power_on": ("Power on", "mdi:power-on"),
-    "power_off": ("Power off", "mdi:power-off"),
-}
-assert tuple(BT_ACTIONS) == BT_ACTION_IDS
 
 
 class Entity(NamedTuple):
@@ -29,8 +22,7 @@ class Entity(NamedTuple):
 def entities(device: Device) -> List[Entity]:
     """Buttons to expose for ``device``."""
     out = [Entity(c.id, c.name, c.icon) for c in device.commands.values()]
-    if device.bluetooth:
-        out += [Entity(k, name, icon) for k, (name, icon) in BT_ACTIONS.items()]
+    out += [Entity(k, name, icon) for k, (name, icon) in device.bt_actions.items()]
     out += [Entity(s.id, s.name, s.icon) for s in device.sequences.values()]
     return out
 
