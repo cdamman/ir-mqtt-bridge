@@ -82,6 +82,7 @@ See [`config.example.yaml`](config.example.yaml).
 | `devices.<id>.frame_gap`    | Minimum gap (µs) applied to `timeout` lines between frames |
 | `devices.<id>.commands.<cmd>` | Display name (string) or `{name, icon}`              |
 | `devices.<id>.bluetooth`    | Optional, see [Bluetooth power control](#bluetooth-power-control) |
+| `devices.<id>.sequences`    | Optional, see [Sequences](#sequences)                  |
 
 Device and command ids may only contain letters, digits, `_` and `-`. Any
 change (config or codes) requires a `sudo systemctl restart ir-mqtt-bridge`.
@@ -174,6 +175,31 @@ quit
 Test: `venv/bin/ir-mqtt-bridge -c config.yaml send denon_pma600ne power_on`.
 If `bluetoothctl connect` reports `br-connection-profile-unavailable`, install
 an A2DP profile with `sudo apt install bluealsa` and restart `bluetooth`.
+
+## Sequences
+
+A sequence is a button running several commands in order. Steps are command
+ids (IR codes or the Bluetooth `power_on` / `power_off` actions) or numbers,
+which are delays in seconds:
+
+```yaml
+devices:
+  denon_pma600ne:
+    # ...
+    sequences:
+      power_on_cd:
+        name: Power on + CD
+        icon: mdi:disc-player
+        steps: [power_on, cd]
+      power_on_bt:
+        name: Power on + Bluetooth
+        icon: mdi:bluetooth-audio
+        steps: [power_on, bt]
+```
+
+A sequence runs as a single job in the send queue and stops at the first
+failing step (e.g. no IR input change if the Bluetooth connection fails).
+Sequences cannot contain other sequences.
 
 ## Limitations
 

@@ -22,6 +22,15 @@ devices:
       mac: "00:19:01:CD:4C:44"        # quoted; pair and trust it first
       power_on_delay: 14              # s from connect until the amp accepts IR
       # power_command: power          # IR toggle used by power_off
+    sequences:                        # one button running several commands
+      power_on_cd:
+        name: Power on + CD
+        icon: mdi:disc-player
+        steps: [power_on, cd]         # command ids; numbers are delays in s
+      power_on_bt:
+        name: Power on + Bluetooth
+        icon: mdi:bluetooth-audio
+        steps: [power_on, bt]
     commands:
       vol_up: Volume +
       vol_down: Volume −

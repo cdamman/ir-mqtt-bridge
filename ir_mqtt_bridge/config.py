@@ -68,6 +68,15 @@ class BluetoothConfig:
 
 
 @dataclass
+class Sequence:
+    id: str
+    name: str
+    # Command ids (IR or bluetooth actions) and delays in seconds.
+    steps: list
+    icon: str | None = None
+
+
+@dataclass
 class Device:
     id: str
     name: str
@@ -76,6 +85,7 @@ class Device:
     carrier: int = DEFAULT_CARRIER
     commands: dict[str, Command] = field(default_factory=dict)
     bluetooth: BluetoothConfig | None = None
+    sequences: dict[str, Sequence] = field(default_factory=dict)
 
     def carrier_for(self, command: Command) -> int:
         return command.code.carrier or self.carrier
@@ -151,7 +161,46 @@ def _load_device(dev_id: str, raw: dict, base_dir: Path) -> Device:
 
     if raw.get("bluetooth") is not None:
         device.bluetooth = _load_bluetooth(dev_id, raw["bluetooth"], device)
+
+    sequences = raw.get("sequences") or {}
+    if not isinstance(sequences, dict):
+        raise ConfigError(f"device '{dev_id}': 'sequences' must be a mapping")
+    for seq_id, seq_raw in sequences.items():
+        device.sequences[seq_id] = _load_sequence(dev_id, seq_id, seq_raw, device)
     return device
+
+
+def _load_sequence(dev_id: str, seq_id: str, raw, device: Device) -> Sequence:
+    where = f"device '{dev_id}': sequence '{seq_id}'"
+    _check_id("sequence", seq_id)
+    if not isinstance(raw, dict) or not isinstance(raw.get("steps"), list) or not raw["steps"]:
+        raise ConfigError(f"{where}: expected a mapping with a non-empty 'steps' list")
+    unknown = set(raw) - {"name", "icon", "steps"}
+    if unknown:
+        raise ConfigError(f"{where}: unknown option(s): {', '.join(sorted(unknown))}")
+
+    available = set(device.commands)
+    if device.bluetooth:
+        available.update(BT_ACTION_IDS)
+    if seq_id in available:
+        raise ConfigError(f"{where}: id already used by a command")
+
+    for step in raw["steps"]:
+        if isinstance(step, bool):  # YAML turns bare on/off/yes/no into booleans
+            raise ConfigError(f"{where}: step {step!r} is a boolean, quote it")
+        if isinstance(step, (int, float)):
+            if step < 0:
+                raise ConfigError(f"{where}: negative delay {step}")
+        elif step not in available:
+            raise ConfigError(f"{where}: unknown step '{step}' "
+                              f"(available: {', '.join(sorted(available))})")
+
+    return Sequence(
+        id=seq_id,
+        name=str(raw.get("name", _default_name(seq_id))),
+        steps=list(raw["steps"]),
+        icon=raw.get("icon"),
+    )
 
 
 def _load_bluetooth(dev_id: str, raw, device: Device) -> BluetoothConfig:

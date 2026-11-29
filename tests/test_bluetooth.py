@@ -126,3 +126,38 @@ def test_bluetoothctl_connect_failure():
     with pytest.raises(BluetoothError, match="org.bluez.Error.Failed"):
         Bluetooth(runner=run).connect("00:19:01:CD:4C:44")
 
+
+def _with_sequences(tmp_path, sequences_yaml):
+    path = _write(tmp_path, 'bluetooth: {mac: "00:19:01:CD:4C:44", power_on_delay: 0}\n'
+                  + sequences_yaml)
+    return config.load(path).devices["denon"]
+
+
+def test_sequence(tmp_path):
+    device = _with_sequences(
+        tmp_path, "sequences:\n  power_on_cd: {name: On CD, steps: [power_on, 0.01, cd]}\n")
+    assert actions.entities(device)[-1] == actions.Entity("power_on_cd", "On CD", None)
+    bt = FakeBt()
+    actions.make_job(device, "power_on_cd", FakeTx(bt.calls), bt)()
+    assert [c[0] for c in bt.calls] == ["connect", "disconnect", "ir"]
+
+
+def test_sequence_stops_on_failure(tmp_path):
+    device = _with_sequences(tmp_path, "sequences:\n  on_cd: {steps: [power_on, cd]}\n")
+    bt = FakeBt(fail=True)
+    with pytest.raises(BluetoothError):
+        actions.make_job(device, "on_cd", FakeTx(bt.calls), bt)()
+    assert [c[0] for c in bt.calls] == ["connect"]
+
+
+@pytest.mark.parametrize("yaml, match", [
+    ("sequences:\n  s: {steps: [power_on, nope]}\n", "unknown step"),
+    ("sequences:\n  s: {steps: [on]}\n", "boolean"),
+    ("sequences:\n  s: {steps: []}\n", "non-empty"),
+    ("sequences:\n  cd: {steps: [power]}\n", "already used"),
+    ("sequences:\n  s: {steps: [power, -1]}\n", "negative"),
+])
+def test_sequence_errors(tmp_path, yaml, match):
+    with pytest.raises(config.ConfigError, match=match):
+        _with_sequences(tmp_path, yaml)
+

@@ -42,6 +42,10 @@ def _cmd_check(cfg: config.Config, args) -> int:
             bt = dev.bluetooth
             print(f"  bluetooth {bt.mac}: power_on, power_off "
                   f"(delay {bt.power_on_delay:g} s, IR toggle '{bt.power_command}')")
+        for seq in dev.sequences.values():
+            steps = " -> ".join(f"{s:g}s" if isinstance(s, (int, float)) else s
+                                for s in seq.steps)
+            print(f"  {seq.id:<16} {seq.name:<20} sequence: {steps}")
     tx = make_transmitter(cfg.sender, cfg.transmitter, args.dry_run)
     try:
         print(f"transmitter: {tx.check()}")

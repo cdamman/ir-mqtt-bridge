@@ -8,7 +8,7 @@ from typing import Callable, List, NamedTuple, Optional
 
 from .bluetooth import Bluetooth
 from .config import BT_ACTION_IDS, Device
-from .transmitter import Transmitter
+from .transmitter import INTER_SEND_DELAY, Transmitter
 
 log = logging.getLogger(__name__)
 
@@ -31,6 +31,7 @@ def entities(device: Device) -> List[Entity]:
     out = [Entity(c.id, c.name, c.icon) for c in device.commands.values()]
     if device.bluetooth:
         out += [Entity(k, name, icon) for k, (name, icon) in BT_ACTIONS.items()]
+    out += [Entity(s.id, s.name, s.icon) for s in device.sequences.values()]
     return out
 
 
@@ -51,6 +52,10 @@ def _bt_wake(device: Device, bt: Bluetooth) -> None:
 def make_job(device: Device, command_id: str, tx: Transmitter,
              bt: Bluetooth) -> Optional[Callable[[], None]]:
     """Return a callable performing ``command_id``, or None if unknown."""
+    sequence = device.sequences.get(command_id)
+    if sequence is not None:
+        return _sequence_job(device, sequence.steps, tx, bt)
+
     command = device.commands.get(command_id)
     if command is not None:
         carrier = device.carrier_for(command)
@@ -69,4 +74,22 @@ def make_job(device: Device, command_id: str, tx: Transmitter,
         tx.send(power.code, device.carrier_for(power))
 
     return power_off
+
+
+def _sequence_job(device: Device, steps: list, tx: Transmitter,
+                  bt: Bluetooth) -> Callable[[], None]:
+    # Steps are validated by the config loader; a failing step stops the sequence.
+    jobs = [step if isinstance(step, (int, float)) else make_job(device, step, tx, bt)
+            for step in steps]
+
+    def run() -> None:
+        for i, job in enumerate(jobs):
+            if callable(job):
+                if i:
+                    time.sleep(INTER_SEND_DELAY)  # keep consecutive frames apart
+                job()
+            else:
+                time.sleep(job)
+
+    return run
 
