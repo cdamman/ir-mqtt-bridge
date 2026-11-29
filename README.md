@@ -81,6 +81,7 @@ See [`config.example.yaml`](config.example.yaml).
 | `devices.<id>.carrier`      | Carrier in Hz (default 38000; a `carrier` line in a file takes precedence) |
 | `devices.<id>.frame_gap`    | Minimum gap (µs) applied to `timeout` lines between frames |
 | `devices.<id>.commands.<cmd>` | Display name (string) or `{name, icon}`              |
+| `devices.<id>.bluetooth`    | Optional, see [Bluetooth power control](#bluetooth-power-control) |
 
 Device and command ids may only contain letters, digits, `_` and `-`. Any
 change (config or codes) requires a `sudo systemctl restart ir-mqtt-bridge`.
@@ -129,10 +130,56 @@ Manual test:
 mosquitto_pub -h <broker> -u <user> -P <pass> -t ir-mqtt-bridge/denon_pma600ne/vol_up -m PRESS
 ```
 
+## Bluetooth power control
+
+Some appliances power on when a paired Bluetooth device connects to them (the
+Denon PMA-600NE does, and switches to its Bluetooth input). The bridge uses
+this to turn the IR power toggle into two reliable commands:
+
+- **Power on**: connect over Bluetooth, wait `power_on_delay`, disconnect.
+  Nothing changes if the appliance was already on (except the input, which
+  switches to Bluetooth).
+- **Power off**: same as power on, then send the IR `power_command` toggle,
+  which can only turn the appliance off.
+
+```yaml
+devices:
+  denon_pma600ne:
+    # ...
+    bluetooth:
+      mac: "00:19:01:CD:4C:44"   # quoted
+      power_on_delay: 14         # seconds, default 14
+      power_command: power       # default power
+```
+
+Each action blocks the queue for `power_on_delay` seconds: commands pressed
+meanwhile (e.g. an input right after power on) are sent once the appliance
+is ready. If the Bluetooth connection fails (for instance because a phone is
+connected to the appliance), power off does not send the IR toggle.
+
+One-time pairing as `pi` (disconnect other devices, put the appliance in
+pairing mode):
+
+```sh
+bluetoothctl
+power on
+agent on
+scan on            # wait for the appliance to appear
+pair 00:19:01:CD:4C:44
+trust 00:19:01:CD:4C:44
+scan off
+quit
+```
+
+Test: `venv/bin/ir-mqtt-bridge -c config.yaml send denon_pma600ne power_on`.
+If `bluetoothctl connect` reports `br-connection-profile-unavailable`, install
+an A2DP profile with `sudo apt install bluealsa` and restart `bluetooth`.
+
 ## Limitations
 
 - Power is a **toggle** with no state feedback: no state entity, buttons only.
-  Same for inputs (one button per input).
+  Same for inputs (one button per input). Bluetooth power control gives
+  reliable power on / off commands but still no state.
 - The MATRIX Creator LEDs have a limited range: line of sight is required.
 
 ## Development

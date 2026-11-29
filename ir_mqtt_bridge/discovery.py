@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from . import __version__
+from . import __version__, actions
 from .config import Config, Device
 
 ORIGIN = {
@@ -79,18 +79,18 @@ def device_payload(cfg: Config, device: Device, removed: set[str] = frozenset())
         dev["mdl"] = device.model
 
     cmps: dict[str, dict] = {}
-    for cmd in device.commands.values():
+    for ent in actions.entities(device):
         cmp = {
             "p": "button",
-            "unique_id": f"{dev_id}_{cmd.id}",
-            "name": cmd.name,
-            "command_topic": command_topic(cfg, device.id, cmd.id),
+            "unique_id": f"{dev_id}_{ent.id}",
+            "name": ent.name,
+            "command_topic": command_topic(cfg, device.id, ent.id),
             "payload_press": "PRESS",
             "availability": _availability(cfg),
         }
-        if cmd.icon:
-            cmp["icon"] = cmd.icon
-        cmps[cmd.id] = cmp
+        if ent.icon:
+            cmp["icon"] = ent.icon
+        cmps[ent.id] = cmp
     for cmp_id in removed:
         cmps[cmp_id] = {"p": "button"}
 

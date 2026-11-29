@@ -9,7 +9,8 @@ import signal
 import sys
 import threading
 
-from . import __version__, config, discovery
+from . import __version__, actions, config, discovery
+from .bluetooth import Bluetooth
 from .transmitter import SendQueue, make_transmitter
 
 log = logging.getLogger("ir_mqtt_bridge")
@@ -37,6 +38,10 @@ def _cmd_check(cfg: config.Config, args) -> int:
         for cmd in dev.commands.values():
             print(f"  {cmd.id:<16} {cmd.name:<20} {len(cmd.code.durations):>4} durations"
                   f"  {dev.carrier_for(cmd)} Hz")
+        if dev.bluetooth:
+            bt = dev.bluetooth
+            print(f"  bluetooth {bt.mac}: power_on, power_off "
+                  f"(delay {bt.power_on_delay:g} s, IR toggle '{bt.power_command}')")
     tx = make_transmitter(cfg.sender, cfg.transmitter, args.dry_run)
     try:
         print(f"transmitter: {tx.check()}")
@@ -51,14 +56,14 @@ def _cmd_send(cfg: config.Config, args) -> int:
     if dev is None:
         print(f"unknown device '{args.device}'", file=sys.stderr)
         return 2
-    cmd = dev.commands.get(args.command)
-    if cmd is None:
-        print(f"unknown command '{args.command}' (available: {', '.join(dev.commands)})",
-              file=sys.stderr)
-        return 2
     tx = make_transmitter(cfg.sender, cfg.transmitter, args.dry_run)
+    job = actions.make_job(dev, args.command, tx, Bluetooth(args.dry_run))
+    if job is None:
+        available = ", ".join(e.id for e in actions.entities(dev))
+        print(f"unknown command '{args.command}' (available: {available})", file=sys.stderr)
+        return 2
     try:
-        tx.send(cmd.code, dev.carrier_for(cmd))
+        job()
     except Exception as e:
         print(f"send failed: {getattr(e, 'stderr', None) or e}", file=sys.stderr)
         return 1
@@ -73,9 +78,9 @@ def _cmd_run(cfg: config.Config, args) -> int:
         log.info("transmitter: %s", tx.check())
     except OSError as e:
         log.error("transmitter: %s", e)  # keep running, HA will see send errors in logs
-    sender = SendQueue(tx)
+    sender = SendQueue()
     sender.start()
-    bridge = Bridge(cfg, sender)
+    bridge = Bridge(cfg, sender, tx, Bluetooth(args.dry_run))
 
     def _stop(signum, frame):
         log.info("stopping (signal %d)", signum)

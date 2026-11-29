@@ -114,10 +114,13 @@ def make_transmitter(kind: str, device: str, dry_run: bool = False) -> Transmitt
 
 
 class SendQueue:
-    """Serializes transmissions on the shared emitter, one frame at a time."""
+    """Serializes jobs on the shared emitter, one at a time.
 
-    def __init__(self, transmitter: Transmitter, maxsize: int = 16):
-        self.transmitter = transmitter
+    A job is an IR transmission or a longer sequence (Bluetooth power
+    actions); commands received meanwhile wait for it to finish.
+    """
+
+    def __init__(self, maxsize: int = 16):
         self._queue: queue.Queue = queue.Queue(maxsize=maxsize)
         self._thread = threading.Thread(target=self._run, name="ir-send", daemon=True)
 
@@ -128,10 +131,9 @@ class SendQueue:
         self._queue.put(None)
         self._thread.join(timeout=5)
 
-    def submit(self, label: str, code: IRCode, carrier: int,
-               done: Callable[[bool], None] | None = None) -> bool:
+    def submit(self, label: str, job: Callable[[], None]) -> bool:
         try:
-            self._queue.put_nowait((label, code, carrier, done))
+            self._queue.put_nowait((label, job))
             return True
         except queue.Full:
             log.warning("send queue full, dropping %s", label)
@@ -142,16 +144,12 @@ class SendQueue:
             item = self._queue.get()
             if item is None:
                 return
-            label, code, carrier, done = item
-            ok = True
+            label, job = item
             try:
-                self.transmitter.send(code, carrier)
+                job()
                 log.info("sent %s", label)
-            except (OSError, subprocess.SubprocessError) as e:
-                ok = False
+            except Exception as e:
                 detail = getattr(e, "stderr", None) or e
                 log.error("failed to send %s: %s", label, detail)
-            if done:
-                done(ok)
             time.sleep(INTER_SEND_DELAY)
 

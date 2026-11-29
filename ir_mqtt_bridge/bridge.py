@@ -7,9 +7,10 @@ import logging
 
 import paho.mqtt.client as mqtt
 
-from . import discovery
+from . import actions, discovery
+from .bluetooth import Bluetooth
 from .config import Config
-from .transmitter import SendQueue
+from .transmitter import SendQueue, Transmitter
 
 log = logging.getLogger(__name__)
 
@@ -22,9 +23,11 @@ def _make_client(client_id: str) -> mqtt.Client:
 
 
 class Bridge:
-    def __init__(self, cfg: Config, sender: SendQueue):
+    def __init__(self, cfg: Config, sender: SendQueue, tx: Transmitter, bt: Bluetooth):
         self.cfg = cfg
         self.sender = sender
+        self.tx = tx
+        self.bt = bt
         self.node_id = discovery.node_id(cfg)
         self.avail_topic = discovery.availability_topic(cfg)
         self.status_topic = f"{cfg.mqtt.discovery_prefix}/status"
@@ -115,10 +118,11 @@ class Bridge:
             self.client.publish(topic, b"", qos=1, retain=True)
             return
 
+        current = {e.id for e in actions.entities(device)}
         published = data.get("cmps") or data.get("components") or {}
         stale = {k for k, v in published.items()
-                 if k not in device.commands and set(v) - {"p", "platform"}}
-        placeholders = {k for k in published if k not in device.commands} - stale
+                 if k not in current and set(v) - {"p", "platform"}}
+        placeholders = {k for k in published if k not in current} - stale
         if stale:
             log.info("removing stale commands %s from %s", sorted(stale), object_id)
             payload = discovery.device_payload(self.cfg, device, removed=stale)
@@ -137,8 +141,8 @@ class Bridge:
             return
         dev_id, cmd_id = parts[-2], parts[-1]
         device = self.cfg.devices.get(dev_id)
-        command = device.commands.get(cmd_id) if device else None
-        if command is None:
+        job = actions.make_job(device, cmd_id, self.tx, self.bt) if device else None
+        if job is None:
             log.debug("ignoring %s", msg.topic)
             return
         if msg.retain:
@@ -147,5 +151,5 @@ class Bridge:
         if msg.payload.strip().upper() != b"PRESS":
             log.warning("ignoring payload %r on %s", msg.payload, msg.topic)
             return
-        self.sender.submit(f"{dev_id}/{cmd_id}", command.code, device.carrier_for(command))
+        self.sender.submit(f"{dev_id}/{cmd_id}", job)
 

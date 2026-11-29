@@ -1,7 +1,7 @@
 [Unit]
 Description=MQTT to IR bridge for Home Assistant
 Wants=network-online.target
-After=network-online.target
+After=network-online.target bluetooth.target
 
 [Service]
 Type=simple

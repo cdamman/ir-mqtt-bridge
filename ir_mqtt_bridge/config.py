@@ -10,11 +10,15 @@ from pathlib import Path
 import yaml
 
 from . import ircode
+from .bluetooth import MAC_RE
 from .transmitter import DEFAULT_CARRIER
 
 log = logging.getLogger(__name__)
 
 ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+
+# Command ids reserved for the Bluetooth power actions.
+BT_ACTION_IDS = ("power_on", "power_off")
 
 # Default icons for common command ids.
 DEFAULT_ICONS = {
@@ -55,6 +59,15 @@ class Command:
 
 
 @dataclass
+class BluetoothConfig:
+    mac: str
+    # Seconds from the connect command until the appliance accepts IR.
+    power_on_delay: float = 14
+    # IR command toggling power, used by power_off.
+    power_command: str = "power"
+
+
+@dataclass
 class Device:
     id: str
     name: str
@@ -62,6 +75,7 @@ class Device:
     model: str | None = None
     carrier: int = DEFAULT_CARRIER
     commands: dict[str, Command] = field(default_factory=dict)
+    bluetooth: BluetoothConfig | None = None
 
     def carrier_for(self, command: Command) -> int:
         return command.code.carrier or self.carrier
@@ -134,7 +148,36 @@ def _load_device(dev_id: str, raw: dict, base_dir: Path) -> Device:
 
     if not device.commands:
         log.warning("device '%s': no .txt code in %s", dev_id, codes_dir)
+
+    if raw.get("bluetooth") is not None:
+        device.bluetooth = _load_bluetooth(dev_id, raw["bluetooth"], device)
     return device
+
+
+def _load_bluetooth(dev_id: str, raw, device: Device) -> BluetoothConfig:
+    where = f"device '{dev_id}': bluetooth"
+    if not isinstance(raw, dict) or "mac" not in raw:
+        raise ConfigError(f"{where}: expected a mapping with 'mac'")
+    unknown = set(raw) - set(BluetoothConfig.__dataclass_fields__)
+    if unknown:
+        raise ConfigError(f"{where}: unknown option(s): {', '.join(sorted(unknown))}")
+    cfg = BluetoothConfig(**raw)
+    if not isinstance(cfg.mac, str) or not MAC_RE.match(cfg.mac):
+        raise ConfigError(f"{where}: invalid mac '{cfg.mac}' (quote it in the YAML)")
+    cfg.mac = cfg.mac.upper()
+    try:
+        cfg.power_on_delay = float(cfg.power_on_delay)
+    except (TypeError, ValueError):
+        raise ConfigError(f"{where}: power_on_delay must be a number") from None
+    if cfg.power_command not in device.commands:
+        raise ConfigError(
+            f"{where}: power_command '{cfg.power_command}' is not an IR command"
+        )
+    clash = [c for c in BT_ACTION_IDS if c in device.commands]
+    if clash:
+        raise ConfigError(f"{where}: code file(s) {', '.join(clash)} clash with "
+                          "the bluetooth actions")
+    return cfg
 
 
 def load(path: str | Path) -> Config:

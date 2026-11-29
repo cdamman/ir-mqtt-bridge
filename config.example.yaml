@@ -18,6 +18,10 @@ devices:
     codes_dir: codes/denon_pma600ne   # relative to this file: power, vol_up, vol_down, mute, cd, bt
     # carrier: 38000                  # Hz, default 38000
     # frame_gap: 45000                # min. gap between frames in µs (timeout lines)
+    bluetooth:                        # adds reliable power_on / power_off buttons
+      mac: "00:19:01:CD:4C:44"        # quoted; pair and trust it first
+      power_on_delay: 14              # s from connect until the amp accepts IR
+      # power_command: power          # IR toggle used by power_off
     commands:
       vol_up: Volume +
       vol_down: Volume −
