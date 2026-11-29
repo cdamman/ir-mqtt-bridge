@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 
 import paho.mqtt.client as mqtt
 
@@ -28,6 +29,9 @@ class Bridge:
         self.sender = sender
         self.tx = tx
         self.bt = bt
+        # (device, command) -> stop event of the press-and-hold in progress
+        self._holds: dict = {}
+        self._holds_lock = threading.Lock()
         self.node_id = discovery.node_id(cfg)
         self.avail_topic = discovery.availability_topic(cfg)
         self.status_topic = f"{cfg.mqtt.discovery_prefix}/status"
@@ -148,8 +152,44 @@ class Bridge:
         if msg.retain:
             log.warning("ignoring retained command on %s", msg.topic)
             return
-        if msg.payload.strip().upper() != b"PRESS":
+        payload = msg.payload.strip().upper()
+        label = f"{dev_id}/{cmd_id}"
+        if payload == b"PRESS":
+            self.sender.submit(label, job)
+        elif payload in (b"HOLD", b"RELEASE"):
+            if not actions.is_ir_command(device, cmd_id):
+                log.warning("%s: HOLD/RELEASE only apply to IR commands", label)
+            elif payload == b"HOLD":
+                self._start_hold(label, job)
+            else:
+                self._stop_hold(label)
+        else:
             log.warning("ignoring payload %r on %s", msg.payload, msg.topic)
-            return
-        self.sender.submit(f"{dev_id}/{cmd_id}", job)
+
+    def _start_hold(self, label: str, job) -> None:
+        with self._holds_lock:
+            if label in self._holds:
+                return  # already repeating
+        stop = threading.Event()
+        repeat = actions.hold_job(job, stop)
+
+        def run() -> None:
+            try:
+                repeat()
+            finally:  # also when stopped by the safety limit
+                with self._holds_lock:
+                    if self._holds.get(label) is stop:
+                        del self._holds[label]
+
+        with self._holds_lock:
+            self._holds[label] = stop
+        if not self.sender.submit(f"{label} (hold)", run):
+            with self._holds_lock:
+                self._holds.pop(label, None)
+
+    def _stop_hold(self, label: str) -> None:
+        with self._holds_lock:
+            stop = self._holds.pop(label, None)
+        if stop is not None:
+            stop.set()
 

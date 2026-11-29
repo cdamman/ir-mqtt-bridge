@@ -125,6 +125,11 @@ longer needed. If the appliance ignores the second frame, set `frame_gap`
   start (cleanup of retained discovery configs).
 - Retained commands are ignored (no replay on reconnect).
 
+The command topic of an IR code also accepts `HOLD` and `RELEASE`: `HOLD`
+repeats the code (every 0.1 s after each transmission) until `RELEASE`, with
+a safety stop after 10 s if the release is lost. A quick `HOLD` + `RELEASE`
+sends the code once. See [Press and hold](#press-and-hold).
+
 Manual test:
 
 ```sh
@@ -210,6 +215,43 @@ devices:
 A sequence runs as a single job in the send queue and stops at the first
 failing step (e.g. no IR input change if the Bluetooth connection fails).
 Sequences cannot contain other sequences.
+
+## Press and hold
+
+A Home Assistant button only sends `PRESS`, without any release event, so
+repeating while a button is held needs a dashboard card with press and
+release actions, such as [button-card](https://github.com/custom-cards/button-card)
+(HACS) with its `press_action` / `release_action`:
+
+```yaml
+type: custom:button-card
+name: Volume −
+icon: mdi:volume-minus
+press_action:
+  action: call-service
+  service: mqtt.publish
+  data:
+    topic: ir-mqtt-bridge/denon_pma600ne/vol_down
+    payload: HOLD
+release_action:
+  action: call-service
+  service: mqtt.publish
+  data:
+    topic: ir-mqtt-bridge/denon_pma600ne/vol_down
+    payload: RELEASE
+```
+
+Check the exact action syntax against the button-card documentation of your
+version. `HOLD` / `RELEASE` only apply to IR codes, not to Bluetooth actions
+or sequences. While a code repeats, other commands wait for the release.
+
+Test from a shell:
+
+```sh
+mosquitto_pub -h <broker> -u <user> -P <pass> -t ir-mqtt-bridge/denon_pma600ne/vol_down -m HOLD
+sleep 2
+mosquitto_pub -h <broker> -u <user> -P <pass> -t ir-mqtt-bridge/denon_pma600ne/vol_down -m RELEASE
+```
 
 ## Limitations
 

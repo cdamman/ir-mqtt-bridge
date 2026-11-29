@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from typing import Callable, List, NamedTuple, Optional
 
@@ -11,6 +12,11 @@ from .config import BT_ACTIONS, Device
 from .transmitter import INTER_SEND_DELAY, Transmitter
 
 log = logging.getLogger(__name__)
+
+# Press-and-hold: pause between two repetitions, and safety limit in case the
+# release message is lost.
+HOLD_INTERVAL = 0.1
+HOLD_MAX = 10.0
 
 
 class Entity(NamedTuple):
@@ -25,6 +31,32 @@ def entities(device: Device) -> List[Entity]:
     out += [Entity(k, name, icon) for k, (name, icon) in device.bt_actions.items()]
     out += [Entity(s.id, s.name, s.icon) for s in device.sequences.values()]
     return out
+
+
+def is_ir_command(device: Device, command_id: str) -> bool:
+    return command_id in device.commands
+
+
+def hold_job(job: Callable[[], None], stop: threading.Event,
+             interval: Optional[float] = None,
+             max_duration: Optional[float] = None) -> Callable[[], None]:
+    """Repeat ``job`` until ``stop`` is set (at least once, at most ``max_duration``)."""
+    interval = HOLD_INTERVAL if interval is None else interval
+    max_duration = HOLD_MAX if max_duration is None else max_duration
+
+    def run() -> None:
+        deadline = time.monotonic() + max_duration
+        count = 0
+        while True:
+            job()
+            count += 1
+            if stop.wait(interval):
+                break
+            if time.monotonic() >= deadline:
+                log.warning("hold stopped after %g s without release", max_duration)
+                break
+        log.debug("hold: sent %d times", count)
+    return run
 
 
 def _bt_wake(device: Device, bt: Bluetooth) -> None:
